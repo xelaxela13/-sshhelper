@@ -1,0 +1,26 @@
+# Build output
+/sshhelper
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+
+# Test and profiling output
+*.out
+coverage.*
+*.prof
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local project notes
+SUMMARY.md

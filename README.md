@@ -58,7 +58,67 @@ go build -o sshhelper .
 ```
 
 On first launch, the application can install itself to
-`~/.local/bin/sshhelper` and configure the active shell profile.
+`~/.local/bin` and configure the active shell profile. The original executable
+name is preserved and `sshhelper` is created as a symlink to it. For example:
+
+```text
+~/.local/bin/sshhelper-linux-amd64
+~/.local/bin/sshhelper -> sshhelper-linux-amd64
+```
+
+This allows the installed binary to retain its platform-specific release name
+while remaining available as the `sshhelper` command.
+
+## Cross-compile for Linux
+
+Check the architecture of the target Linux host:
+
+```sh
+ssh user@server 'uname -m'
+```
+
+Use the corresponding Go architecture:
+
+| `uname -m` output | Go architecture |
+| --- | --- |
+| `x86_64` | `amd64` |
+| `aarch64`, `arm64` | `arm64` |
+| `armv7l` | `arm` with `GOARM=7` |
+
+Build a static Linux binary on macOS or another development host.
+
+Linux x86-64:
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -trimpath -ldflags="-s -w" -o sshhelper-linux-amd64 .
+```
+
+Linux ARM64:
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+  go build -trimpath -ldflags="-s -w" -o sshhelper-linux-arm64 .
+```
+
+Linux ARMv7:
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 \
+  go build -trimpath -ldflags="-s -w" -o sshhelper-linux-armv7 .
+```
+
+Verify and copy the matching binary to the target:
+
+```sh
+file sshhelper-linux-amd64
+scp sshhelper-linux-amd64 user@server:/tmp/sshhelper
+ssh user@server 'chmod +x /tmp/sshhelper && /tmp/sshhelper'
+```
+
+`CGO_ENABLED=0` avoids a runtime dependency on the target system's C library,
+which makes the binary portable across most current Linux distributions using
+the same CPU architecture.
 
 ## Development
 

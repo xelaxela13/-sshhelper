@@ -216,11 +216,11 @@ func (m *model) renderInstallPrompt() string {
 	b.WriteString(titleStyle.Render("SSH Helper Setup Wizard") + "\n")
 	b.WriteString(mutedStyle.Render(strings.Repeat("=", 78)) + "\n\n")
 	b.WriteString("It looks like SSH Helper is not installed in ~/.local/bin/\n")
-	b.WriteString("Installing allows you to run 'sshhelper' from any directory in your terminal.\n\n")
+	b.WriteString("Installation keeps the current file name and creates the 'sshhelper' command alias.\n\n")
 	b.WriteString("Would you like to install it now?\n\n")
 
 	choices := []string{
-		"Yes, install to ~/.local/bin and configure shell profile",
+		"Yes, install binary, create sshhelper alias, and configure PATH",
 		"No, run without installing (and do not ask again)",
 		"Exit",
 	}

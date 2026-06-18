@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,13 +18,35 @@ func (m *model) checkInstallation() bool {
 		return true
 	}
 
-	if filepath.Clean(execPath) == filepath.Join(home, ".local", "bin", "sshhelper") {
+	if isInstalledExecutable(home, execPath) {
 		return true
 	}
 	if _, err := os.Stat(filepath.Join(m.sshDir, ".sshhelper_skip_install")); err == nil {
 		return true
 	}
 	return false
+}
+
+func isInstalledExecutable(home, execPath string) bool {
+	binDir := filepath.Join(home, ".local", "bin")
+	cleanExecPath := filepath.Clean(execPath)
+	if filepath.Dir(cleanExecPath) != filepath.Clean(binDir) {
+		return false
+	}
+
+	executableName := filepath.Base(cleanExecPath)
+	if executableName == "sshhelper" {
+		return true
+	}
+
+	aliasTarget, err := os.Readlink(filepath.Join(binDir, "sshhelper"))
+	if err != nil {
+		return false
+	}
+	if !filepath.IsAbs(aliasTarget) {
+		aliasTarget = filepath.Join(binDir, aliasTarget)
+	}
+	return filepath.Clean(aliasTarget) == cleanExecPath
 }
 
 func (m *model) runInstallation() error {
@@ -36,19 +59,11 @@ func (m *model) runInstallation() error {
 		return fmt.Errorf("failed to get current executable path: %w", err)
 	}
 
+	if err := installExecutable(home, execPath); err != nil {
+		return err
+	}
+
 	binDir := filepath.Join(home, ".local", "bin")
-	if err := os.MkdirAll(binDir, 0755); err != nil {
-		return fmt.Errorf("failed to create destination directory: %w", err)
-	}
-
-	input, err := os.ReadFile(execPath)
-	if err != nil {
-		return fmt.Errorf("failed to read current executable: %w", err)
-	}
-	if err := atomicWriteFile(filepath.Join(binDir, "sshhelper"), input, 0755); err != nil {
-		return fmt.Errorf("failed to write installed executable: %w", err)
-	}
-
 	if pathContainsDirectory(os.Getenv("PATH"), binDir) {
 		return nil
 	}
@@ -92,6 +107,66 @@ func (m *model) runInstallation() error {
 		return fmt.Errorf("installed binary to ~/.local/bin/sshhelper, but could not configure PATH; add manually: %s", exportLine)
 	}
 	return nil
+}
+
+func installExecutable(home, execPath string) error {
+	binDir := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(binDir, 0755); err != nil {
+		return fmt.Errorf("failed to create destination directory: %w", err)
+	}
+
+	executableName := filepath.Base(filepath.Clean(execPath))
+	if executableName == "." || executableName == string(filepath.Separator) || executableName == "" {
+		return fmt.Errorf("failed to determine executable file name")
+	}
+
+	input, err := os.ReadFile(execPath)
+	if err != nil {
+		return fmt.Errorf("failed to read current executable: %w", err)
+	}
+
+	destination := filepath.Join(binDir, executableName)
+	if err := atomicWriteFile(destination, input, 0755); err != nil {
+		return fmt.Errorf("failed to write installed executable: %w", err)
+	}
+
+	if executableName == "sshhelper" {
+		return nil
+	}
+	if err := replaceSymlink(filepath.Join(binDir, "sshhelper"), executableName); err != nil {
+		return fmt.Errorf("failed to create sshhelper alias: %w", err)
+	}
+	return nil
+}
+
+func replaceSymlink(path, target string) (err error) {
+	dir := filepath.Dir(path)
+	tempPath := filepath.Join(dir, "."+filepath.Base(path)+".link-tmp")
+	if removeErr := os.Remove(tempPath); removeErr != nil && !os.IsNotExist(removeErr) {
+		return removeErr
+	}
+	defer func() {
+		removeErr := os.Remove(tempPath)
+		if removeErr != nil && !os.IsNotExist(removeErr) {
+			err = errors.Join(err, removeErr)
+		}
+	}()
+
+	if err := os.Symlink(target, tempPath); err != nil {
+		return err
+	}
+	if err := os.Rename(tempPath, path); err != nil {
+		return err
+	}
+
+	dirHandle, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	if err := dirHandle.Sync(); err != nil {
+		return errors.Join(err, dirHandle.Close())
+	}
+	return dirHandle.Close()
 }
 
 func pathContainsDirectory(pathValue, directory string) bool {

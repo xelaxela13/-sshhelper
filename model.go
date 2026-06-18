@@ -182,7 +182,7 @@ func (m *model) updateInstallPrompt(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if err := m.runInstallation(); err != nil {
 				m.status = errorStyle.Render(err.Error())
 			} else {
-				m.status = successStyle.Render("Successfully installed to ~/.local/bin and configured PATH. Please restart terminal to apply!")
+				m.status = successStyle.Render("Installed to ~/.local/bin with the sshhelper alias. Please restart terminal to apply PATH changes!")
 			}
 			m.screen = screenMain
 			m.cursor = 0
